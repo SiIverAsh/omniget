@@ -365,6 +365,15 @@ fn danmaku_format_from_setting(value: &str) -> danmaku::DanmakuFormat {
     }
 }
 
+fn should_use_api_engine(
+    account_active: bool,
+    media_type: &MediaType,
+    download_mode: Option<&str>,
+) -> bool {
+    // The API engine combines streams into a video container.
+    account_active && *media_type != MediaType::Playlist && download_mode != Some("audio")
+}
+
 #[async_trait]
 impl PlatformDownloader for BilibiliDownloader {
     fn name(&self) -> &str {
@@ -393,7 +402,11 @@ impl PlatformDownloader for BilibiliDownloader {
         opts: &DownloadOptions,
         progress: mpsc::Sender<ProgressUpdate>,
     ) -> anyhow::Result<DownloadResult> {
-        if has_active_account() && info.media_type != MediaType::Playlist {
+        if should_use_api_engine(
+            has_active_account(),
+            &info.media_type,
+            opts.download_mode.as_deref(),
+        ) {
             tracing::info!("[bilibili] using api-direct engine (account active)");
             match api_engine_download(info, opts, progress.clone()).await {
                 Ok(r) => return Ok(r),
@@ -411,5 +424,30 @@ impl PlatformDownloader for BilibiliDownloader {
             }
         }
         legacy::download(info, opts, progress).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signed_in_audio_download_uses_ytdlp() {
+        assert!(!should_use_api_engine(
+            true,
+            &MediaType::Video,
+            Some("audio")
+        ));
+    }
+
+    #[test]
+    fn signed_in_video_download_prefers_api_engine() {
+        assert!(should_use_api_engine(true, &MediaType::Video, None));
+    }
+
+    #[test]
+    fn signed_out_video_and_playlists_use_ytdlp() {
+        assert!(!should_use_api_engine(false, &MediaType::Video, None));
+        assert!(!should_use_api_engine(true, &MediaType::Playlist, None));
     }
 }

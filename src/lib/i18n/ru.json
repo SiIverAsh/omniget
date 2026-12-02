@@ -2785,7 +2785,7 @@
     "batch_file_title": "Выберите .txt файл с URL",
     "batch_file_empty": "В файле не найдено корректных URL",
     "mode_auto": "Авто",
-    "mode_audio": "Только аудио (MP3)",
+    "mode_audio": "Только аудио",
     "mode_mute": "Видео без звука",
     "quality": "Качество",
     "quality_best": "Лучшее качество",

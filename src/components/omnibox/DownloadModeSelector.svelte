@@ -1,7 +1,9 @@
 <script lang="ts">
   import { t } from "$lib/i18n";
+  import { getSettings } from "$lib/stores/settings-store.svelte";
 
   let { downloadMode = $bindable("auto" as "auto" | "audio" | "mute"), onChange = undefined } = $props();
+  const audioFormat = $derived(getSettings()?.download.music_audio_format.toUpperCase());
 </script>
 
 <div class="mode-group">
@@ -25,7 +27,7 @@
       <circle cx="6" cy="18" r="3" />
       <circle cx="18" cy="16" r="3" />
     </svg>
-    {$t('omnibox.mode_audio')}
+    {$t('omnibox.mode_audio')}{audioFormat ? ` (${audioFormat})` : ""}
   </button>
   <button
     class="mode-btn"

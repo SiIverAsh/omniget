@@ -209,6 +209,15 @@ pub async fn get_media_info(url: &str) -> anyhow::Result<MediaInfo> {
     })
 }
 
+fn m4a_format_selector(
+    download_mode: Option<&str>,
+    audio_format: Option<&str>,
+) -> Option<&'static str> {
+    // An explicit selector keeps audio extraction enabled for muxed sources.
+    (download_mode == Some("audio") && matches!(audio_format, None | Some("m4a")))
+        .then_some("ba[ext=m4a]/ba/b")
+}
+
 pub async fn download(
     info: &MediaInfo,
     opts: &DownloadOptions,
@@ -243,6 +252,12 @@ pub async fn download(
         .and_then(|q| q.trim_end_matches('p').parse::<u32>().ok());
 
     let extra = vec!["--no-playlist".to_string()];
+    let download_mode = opts.download_mode.as_deref();
+    let audio_format = opts.audio_format.as_deref();
+    let format_id = opts
+        .format_id
+        .as_deref()
+        .or_else(|| m4a_format_selector(download_mode, audio_format));
 
     ytdlp::download_video(
         &ytdlp_path,
@@ -250,8 +265,8 @@ pub async fn download(
         &opts.output_dir,
         quality_height,
         progress,
-        opts.download_mode.as_deref(),
-        opts.format_id.as_deref(),
+        download_mode,
+        format_id,
         opts.filename_template.as_deref(),
         opts.referer.as_deref().or(Some("https://www.bilibili.com")),
         opts.cancel_token.clone(),
@@ -259,7 +274,7 @@ pub async fn download(
         opts.concurrent_fragments,
         opts.download_subtitles,
         &extra,
-        opts.audio_format.as_deref(),
+        audio_format,
     )
     .await
 }
@@ -276,6 +291,9 @@ async fn download_playlist(
         .quality
         .as_ref()
         .and_then(|q| q.trim_end_matches('p').parse::<u32>().ok());
+    let download_mode = opts.download_mode.as_deref();
+    let audio_format = opts.audio_format.as_deref();
+    let format_id = m4a_format_selector(download_mode, audio_format);
     let mut last_result = DownloadResult {
         file_path: opts.output_dir.clone(),
         file_size_bytes: 0,
@@ -319,8 +337,8 @@ async fn download_playlist(
             &opts.output_dir,
             quality_height,
             entry_tx,
-            opts.download_mode.as_deref(),
-            None,
+            download_mode,
+            format_id,
             numbered_template
                 .as_deref()
                 .or(opts.filename_template.as_deref()),
@@ -330,7 +348,7 @@ async fn download_playlist(
             opts.concurrent_fragments,
             opts.download_subtitles,
             &extra,
-            opts.audio_format.as_deref(),
+            audio_format,
         )
         .await
         {
@@ -367,6 +385,15 @@ async fn download_playlist(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_mode_prefers_m4a_and_allows_extraction_from_muxed_streams() {
+        let selector = Some("ba[ext=m4a]/ba/b");
+        assert_eq!(m4a_format_selector(Some("audio"), None), selector);
+        assert_eq!(m4a_format_selector(Some("audio"), Some("m4a")), selector);
+        assert_eq!(m4a_format_selector(Some("audio"), Some("mp3")), None);
+        assert_eq!(m4a_format_selector(None, Some("m4a")), None);
+    }
 
     #[test]
     fn cheese_episode_is_not_playlist() {
